@@ -1,0 +1,840 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Vocabulary Battleship</title>
+<style>
+  :root {
+    --bg: #0b1f33;
+    --panel: #12304d;
+    --text: #eaf2fb;
+    --muted: #9fb7cf;
+    --water: #1d5c8c;
+    --water-hover: #2a74ad;
+    --ship: #8a96a3;
+    --hit: #e5484d;
+    --miss: #cfe3f5;
+    --sunk: #5a2226;
+    --accent: #f5b83d;
+    --good: #46c37b;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    padding: 16px;
+  }
+  header { text-align: center; margin-bottom: 12px; }
+  h1 { margin: 0 0 4px; font-size: 1.9rem; letter-spacing: .5px; }
+  h2 { margin: 0 0 8px; font-size: 1.1rem; text-align: center; }
+  #status {
+    margin: 8px auto 0; max-width: 760px; min-height: 1.5em;
+    font-size: 1.1rem; font-weight: 600; color: var(--accent);
+  }
+  #stats { color: var(--muted); font-size: .95rem; margin-top: 4px; }
+
+  .panel {
+    background: var(--panel); border-radius: 12px; padding: 14px 16px;
+    max-width: 860px; margin: 0 auto 16px;
+  }
+  .controls { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; }
+  button.btn {
+    font: inherit; font-weight: 600; border: 0; border-radius: 8px;
+    padding: 8px 14px; cursor: pointer; background: #2b4f72; color: var(--text);
+  }
+  button.btn:hover:not(:disabled) { background: #376590; }
+  button.btn.primary { background: var(--accent); color: #1d1d1d; }
+  button.btn.primary:hover:not(:disabled) { background: #ffcb5c; }
+  button.btn:disabled { opacity: .45; cursor: not-allowed; }
+
+  details { margin-top: 12px; }
+  summary { cursor: pointer; color: var(--muted); }
+  .words-help { color: var(--muted); font-size: .9rem; margin: 8px 0; }
+  textarea {
+    width: 100%; min-height: 200px; font: 14px/1.4 ui-monospace, Menlo, monospace;
+    border-radius: 8px; border: 1px solid #2b4f72; background: #0b2238; color: var(--text); padding: 8px;
+  }
+  select { font: inherit; border-radius: 6px; padding: 4px 6px; }
+
+  .boards { display: flex; flex-wrap: wrap; gap: 28px; justify-content: center; }
+  .board-wrap { width: min(420px, 100%); }
+  #enemy-wrap { width: min(600px, 100%); }
+  .board {
+    display: grid; grid-template-columns: 22px repeat(8, 1fr); gap: 3px;
+    user-select: none;
+  }
+  .label { display: flex; align-items: center; justify-content: center; color: var(--muted); font-size: .85rem; font-weight: 600; }
+  .cell {
+    aspect-ratio: 1; border: 0; border-radius: 4px; padding: 0;
+    background: var(--water); cursor: pointer; position: relative;
+    font-size: 1.2rem; font-weight: 800; color: #fff;
+  }
+  .cell.word {
+    font-size: clamp(.55rem, 1.6vw, .78rem); font-weight: 600; line-height: 1.1;
+    padding: 2px; overflow-wrap: anywhere; hyphens: auto; overflow: hidden;
+  }
+  .board.locked .cell { cursor: default; }
+  #enemy-board:not(.locked) .cell:not(.hit):not(.miss):hover { background: var(--water-hover); outline: 2px solid var(--accent); }
+  .cell.ship { background: var(--ship); }
+  .cell.preview { background: var(--good); }
+  .cell.invalid { background: var(--hit); opacity: .7; }
+  .cell.miss::after {
+    content: ""; position: absolute; inset: 0; margin: auto; width: 26%; height: 26%;
+    border-radius: 50%; background: var(--miss);
+  }
+  .cell.hit { background: var(--hit); }
+  .cell.hit::after { content: "✕"; position: absolute; inset: 0; display: grid; place-items: center; }
+  .cell.sunk { background: var(--sunk); }
+  .cell.last { box-shadow: 0 0 0 3px var(--accent) inset; }
+
+  .fleet-list { list-style: none; padding: 0; margin: 8px 0 0; display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; font-size: .85rem; }
+  .fleet-list li { background: #0b2238; border-radius: 6px; padding: 3px 8px; }
+  .fleet-list li.down { text-decoration: line-through; color: var(--hit); }
+
+  #log { list-style: none; margin: 0; padding: 0; max-height: 180px; overflow-y: auto; font-size: .92rem; }
+  #log li { padding: 4px 0; border-bottom: 1px solid #1d4266; }
+  #log li.you { color: #bfe0ff; }
+  #log li.cpu { color: #ffd2d2; }
+
+  dialog {
+    border: 0; border-radius: 14px; padding: 22px 24px; width: min(420px, 92vw);
+    background: #fdfdfd; color: #1a1a1a; text-align: center;
+  }
+  dialog::backdrop { background: rgba(0, 0, 0, .6); }
+  .quiz-target { color: #555; margin: 0 0 6px; }
+  .quiz-prompt { margin: 0; color: #555; }
+  #quiz-word { display: block; font-size: 2rem; margin: 6px 0 14px; color: #0b1f33; }
+  #quiz-answer {
+    width: 100%; font: inherit; font-size: 1.15rem; padding: 10px; border-radius: 8px;
+    border: 2px solid #b8c4d0; margin-bottom: 12px;
+  }
+  #quiz-answer:focus { border-color: var(--water); outline: none; }
+  #quiz-feedback { margin: 0 0 12px; font-weight: 600; min-height: 1.2em; }
+  #quiz-feedback.wrong { color: #c62828; }
+  dialog .btn { background: var(--water); color: #fff; }
+  dialog .btn.primary { background: var(--accent); color: #1d1d1d; }
+
+  .line { display: flex; align-items: flex-end; gap: 10px; margin: 6px 0; animation: pop .25s ease-out; }
+  .line.foe { flex-direction: row-reverse; }
+  .avatar {
+    flex: none; width: 46px; height: 46px; border-radius: 50%; background: #0b2238;
+    display: grid; place-items: center; font-size: 1.6rem;
+  }
+  .bubble { background: #eaf2fb; color: #13263a; border-radius: 14px 14px 14px 4px; padding: 8px 12px; max-width: 80%; }
+  .line.foe .bubble { background: #ffe1d6; border-radius: 14px 14px 4px 14px; }
+  .speaker { font-size: .78rem; font-weight: 700; color: #4a6680; margin-bottom: 2px; }
+  .line.foe .speaker { color: #9a3b1f; text-align: right; }
+  .bubble p { margin: 0; }
+  @keyframes pop { from { transform: scale(.9); opacity: 0; } to { transform: none; opacity: 1; } }
+
+  .hidden { display: none !important; }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>⚓ Vocabulary Battleship</h1>
+  <p id="status"></p>
+  <div id="stats"></div>
+  <div class="controls" style="margin-top:10px">
+    <button class="btn" id="share-btn">🔗 Share this game</button>
+  </div>
+</header>
+
+<!-- Setup panel: place ships + edit vocabulary -->
+<section id="setup" class="panel">
+  <div class="controls">
+    <button class="btn" id="rotate-btn">Rotate (R): Horizontal</button>
+    <button class="btn" id="random-btn">Place randomly</button>
+    <button class="btn" id="clear-btn">Clear</button>
+    <button class="btn primary" id="start-btn" disabled>Start battle ▶</button>
+  </div>
+  <details>
+    <summary>Vocabulary list (click to edit)</summary>
+    <p class="words-help">
+      One pair per line: <code>word = translation</code>. Separate accepted answers with
+      <code>/</code> (e.g. <code>la casa = house / home</code>). Capital letters, accents and
+      articles like <em>the, el, la, un</em> are ignored when checking answers.
+    </p>
+    <p class="words-help">
+      Students must:
+      <select id="direction">
+        <option value="ab">see the left word, type the right word</option>
+        <option value="ba">see the right word, type the left word</option>
+      </select>
+    </p>
+    <textarea id="words" spellcheck="false"></textarea>
+    <div class="controls" style="margin-top:8px">
+      <button class="btn" id="upload-btn">⬆ Upload word list</button>
+      <button class="btn" id="reset-words-btn">Restore sample list</button>
+      <input type="file" id="upload-input" accept=".txt,.csv,.tsv,text/plain,text/csv" hidden>
+    </div>
+    <p class="words-help">
+      Upload a <code>.txt</code> or <code>.csv</code> file with one pair per line, either
+      <code>word = translation</code> or two columns (<code>word,translation</code>). From Excel or
+      Google Sheets, use File → Download / Save As → CSV.
+    </p>
+  </details>
+</section>
+
+<div class="boards">
+  <div class="board-wrap">
+    <h2>Your fleet</h2>
+    <div id="player-board" class="board"></div>
+    <ul id="player-fleet" class="fleet-list"></ul>
+  </div>
+  <div class="board-wrap hidden" id="enemy-wrap">
+    <h2>Enemy waters</h2>
+    <div id="enemy-board" class="board"></div>
+    <ul id="enemy-fleet" class="fleet-list"></ul>
+  </div>
+</div>
+
+<section id="dialogue" class="panel" style="margin-top:16px" aria-live="polite"></section>
+
+<section id="log-panel" class="panel hidden">
+  <div class="controls" style="margin-bottom:8px">
+    <button class="btn primary hidden" id="again-btn">Play again</button>
+  </div>
+  <ul id="log"></ul>
+</section>
+
+<!-- Translation quiz shown before every shot -->
+<dialog id="quiz">
+  <form id="quiz-form" autocomplete="off">
+    <p class="quiz-target">Target: <strong id="quiz-target"></strong></p>
+    <p class="quiz-prompt">Translate to fire:</p>
+    <strong id="quiz-word"></strong>
+    <input id="quiz-answer" type="text" placeholder="Type your translation" autocapitalize="off" spellcheck="false">
+    <p id="quiz-feedback"></p>
+    <button class="btn primary" id="fire-btn" type="submit">🔥 Fire!</button>
+    <button class="btn hidden" id="continue-btn" type="button">Continue</button>
+  </form>
+</dialog>
+
+<script>
+const SIZE = 8;
+const LETTERS = 'ABCDEFGH';
+const SHIP_TYPES = [
+  { name: 'Carrier', size: 4 },
+  { name: 'Battleship', size: 3 },
+  { name: 'Submarine', size: 3 },
+  { name: 'Destroyer', size: 2 },
+];
+const STORAGE_KEY = 'vocabBattleshipWords';
+const DEFAULT_WORDS = `el perro = dog
+el gato = cat
+la casa = house / home
+el libro = book
+la mesa = table
+la silla = chair
+el agua = water
+la comida = food / meal
+el pan = bread
+la manzana = apple
+el coche = car
+la escuela = school
+el maestro = teacher
+el amigo = friend
+la familia = family
+el hermano = brother
+la hermana = sister
+el padre = father / dad
+la madre = mother / mom
+el día = day
+la noche = night
+el sol = sun
+la luna = moon
+rojo = red
+azul = blue
+verde = green
+grande = big / large
+pequeño = small / little
+feliz = happy
+triste = sad
+comer = to eat
+beber = to drink
+hablar = to speak / to talk
+correr = to run
+escribir = to write
+leer = to read`;
+
+// ---------- Dialogue (in Spanish, for extra reading practice) ----------
+const CREW = { name: 'Primera oficial Polly', avatar: '🦜', side: 'crew' };
+const FOE = { name: 'Almirante Percebe', avatar: '🏴‍☠️', side: 'foe' };
+const SHIP_ES = { Carrier: 'portaaviones', Battleship: 'acorazado', Submarine: 'submarino', Destroyer: 'destructor' };
+const LINES = {
+  setup: [
+    [CREW, '¡Hola, capitán! Esconde bien nuestros barcos. El almirante Percebe está por ahí… y hace trampas en las cartas.'],
+    [CREW, '¡Coloca la flota, capitán! Yo limpio los cañones. Y mis plumas.'],
+  ],
+  start: [
+    [FOE, '¡Ja, ja! Cada casilla de mi mar esconde una palabra. ¡Nunca vas a encontrar mis barcos!'],
+    [CREW, '¡Elige una palabra y tradúcela bien para disparar! Si te equivocas… el cañón no funciona.'],
+  ],
+  hit: [
+    [CREW, '¡BUM! ¡Tocado en {sq}! ¡Tu vocabulario es más afilado que una espada!'],
+    [FOE, '¡ARRR! ¡Mi barco! ¿Quién te enseñó a traducir así?'],
+    [CREW, '¡Justo en el blanco en {sq}! «{word}» nunca fue tan explosivo.'],
+    [FOE, '¡Ay, ay, AY! ¡Esa era mi tabla favorita!'],
+    [CREW, '¡Cruac! ¡TOCADO! ¡Polly quiere una galleta Y una victoria!'],
+  ],
+  miss: [
+    [CREW, '¡Agua! Traducción perfecta, pero en {sq} solo hay peces. 🐟'],
+    [FOE, '¡Ja, ja! ¡Solo le diste a las algas!'],
+    [CREW, 'Buena palabra, agua equivocada. Los cangrejos de {sq} te mandan saludos. 🦀'],
+    [FOE, '¡Fallaste por una milla, marinero de agua dulce!'],
+    [CREW, '¡Agua! Pero la traducción fue preciosa. El océano estaba… en medio.'],
+  ],
+  sunk: [
+    [CREW, '¡HUNDIMOS SU {ship}! ¡Arriba las banderas! ¡A bailar!'],
+    [FOE, '¡NOOO! ¡Mi querido {ship}! ¡Tenía mis meriendas en ese barco!'],
+    [FOE, '¿Mi {ship}… hundido por el VOCABULARIO? ¡Qué vergüenza!'],
+  ],
+  misfire: [
+    [CREW, '¡El cañón se atascó! «{word}» significa «{answer}». ¡Recuérdalo, capitán!'],
+    [FOE, '¡Ja! ¡Tu cañón está lleno de vocabulario mojado! (Es «{answer}», por cierto).'],
+    [CREW, '¡Caramba, no funcionó! «{word}» = «{answer}». Esa casilla nos sigue esperando.'],
+    [CREW, 'Cruac… palabra incorrecta, no hay bum. «{word}» es «{answer}». ¡Escríbelo en la mano!'],
+  ],
+  enemyHit: [
+    [FOE, '¡Ja, ja! ¡Te di en {sq}!'],
+    [CREW, '¡Entra agua por {sq}! ¡Saquen el agua, rápido, RÁPIDO!'],
+    [FOE, '¡Justo en {sq}! Mi puntería es tan buena como mi bigote.'],
+  ],
+  enemyMiss: [
+    [FOE, '¡Rayos! Fallé en {sq}… tenía el parche en el ojo equivocado.'],
+    [CREW, '¡Ja! Le dieron al agua en {sq}. ¡Solo burbujas!'],
+    [FOE, '¿Quién movió el océano? ¡Yo apuntaba a {sq}!'],
+  ],
+  enemySunk: [
+    [FOE, '¡Adiós a tu {ship}! ¡JUA, JUA, JUA!'],
+    [CREW, 'Nuestro {ship}… era un buen barco. Buen viaje, viejo amigo. 😢'],
+  ],
+  win: [[CREW, '¡VICTORIA! ¡El mar es nuestro, capitán! ¡El vocabulario nos salvó! 🎉']],
+  lose: [[FOE, '¡El mar es del almirante Percebe! ¡Estudia tus palabras y vuelve, marinero de agua dulce! 🏴‍☠️']],
+};
+
+function say(key, vars = {}, clear = false) {
+  const options = LINES[key];
+  const [who, template] = options[Math.floor(Math.random() * options.length)];
+  const text = template.replace(/\{(\w+)\}/g, (_, k) => (k === 'ship' ? SHIP_ES[vars.ship] : vars[k]) ?? '');
+  const box = document.getElementById('dialogue');
+  if (clear) box.innerHTML = '';
+  const line = document.createElement('div');
+  line.className = `line ${who.side}`;
+  line.innerHTML = `<div class="avatar"></div><div class="bubble"><div class="speaker"></div><p></p></div>`;
+  line.querySelector('.avatar').textContent = who.avatar;
+  line.querySelector('.speaker').textContent = who.name;
+  line.querySelector('p').textContent = text;
+  box.appendChild(line);
+}
+
+const $ = id => document.getElementById(id);
+const rand = n => Math.floor(Math.random() * n);
+const coord = i => LETTERS[Math.floor(i / SIZE)] + (i % SIZE + 1);
+
+// ---------- State ----------
+let player, enemy, phase, placingIndex, horizontal, hoverIdx;
+let words = [], squareWords = [], currentWord = null, pendingTarget = null, answered = false;
+let busy = false, aiQueue = [], stats;
+
+function newFleet() {
+  return { grid: new Array(SIZE * SIZE).fill(-1), ships: [], shots: new Set() };
+}
+
+function shipCells(r, c, size, horiz) {
+  const cells = [];
+  for (let k = 0; k < size; k++) {
+    const rr = horiz ? r : r + k, cc = horiz ? c + k : c;
+    if (rr >= SIZE || cc >= SIZE) return null;
+    cells.push(rr * SIZE + cc);
+  }
+  return cells;
+}
+
+const canPlace = (fleet, cells) => cells && cells.every(i => fleet.grid[i] === -1);
+
+function addShip(fleet, type, cells) {
+  const id = fleet.ships.length;
+  fleet.ships.push({ name: type.name, size: type.size, cells, hits: 0 });
+  cells.forEach(i => (fleet.grid[i] = id));
+}
+
+function placeRandomly(fleet) {
+  fleet.grid.fill(-1);
+  fleet.ships = [];
+  for (const type of SHIP_TYPES) {
+    let cells;
+    do {
+      cells = shipCells(rand(SIZE), rand(SIZE), type.size, Math.random() < 0.5);
+    } while (!canPlace(fleet, cells));
+    addShip(fleet, type, cells);
+  }
+}
+
+function fire(fleet, i) {
+  fleet.shots.add(i);
+  const id = fleet.grid[i];
+  if (id < 0) return { hit: false };
+  const ship = fleet.ships[id];
+  ship.hits++;
+  return { hit: true, sunk: ship.hits === ship.size, ship };
+}
+
+const isSunk = ship => ship.hits === ship.size;
+const shipsLeft = fleet => fleet.ships.filter(s => !isSunk(s)).length;
+
+// ---------- Boards ----------
+function buildBoard(el) {
+  el.innerHTML = '';
+  const label = text => {
+    const d = document.createElement('div');
+    d.className = 'label';
+    d.textContent = text;
+    el.appendChild(d);
+  };
+  label('');
+  for (let c = 0; c < SIZE; c++) label(c + 1);
+  for (let r = 0; r < SIZE; r++) {
+    label(LETTERS[r]);
+    for (let c = 0; c < SIZE; c++) {
+      const b = document.createElement('button');
+      b.className = 'cell';
+      b.dataset.idx = r * SIZE + c;
+      b.setAttribute('aria-label', coord(r * SIZE + c));
+      el.appendChild(b);
+    }
+  }
+}
+
+function renderBoard(el, fleet, showShips, lastShot, labels) {
+  el.querySelectorAll('.cell').forEach(b => {
+    const i = +b.dataset.idx;
+    const id = fleet.grid[i];
+    const ship = id >= 0 ? fleet.ships[id] : null;
+    b.className = 'cell';
+    // Unshot squares show their vocabulary word
+    const label = labels && !fleet.shots.has(i) ? labels[i].prompt : '';
+    b.textContent = label;
+    if (label) b.classList.add('word');
+    b.setAttribute('aria-label', label ? `${coord(i)}: ${label}` : coord(i));
+    if (ship && (showShips || isSunk(ship))) b.classList.add('ship');
+    if (ship && isSunk(ship)) b.classList.add('sunk');
+    if (fleet.shots.has(i)) b.classList.add(ship ? 'hit' : 'miss');
+    if (i === lastShot) b.classList.add('last');
+  });
+}
+
+function renderFleetList(el, fleet) {
+  el.innerHTML = fleet.ships
+    .map(s => `<li class="${isSunk(s) ? 'down' : ''}">${s.name} (${s.size})</li>`)
+    .join('');
+}
+
+function renderSetup() {
+  renderBoard($('player-board'), player, true);
+  if (placingIndex < SHIP_TYPES.length && hoverIdx != null) {
+    const type = SHIP_TYPES[placingIndex];
+    const cells = shipCells(Math.floor(hoverIdx / SIZE), hoverIdx % SIZE, type.size, horizontal);
+    const ok = canPlace(player, cells);
+    const shown = cells || shipCells(Math.floor(hoverIdx / SIZE), hoverIdx % SIZE, 1, horizontal);
+    shown.forEach(i => $('player-board').children[cellChild(i)].classList.add(ok ? 'preview' : 'invalid'));
+  }
+  renderFleetList($('player-fleet'), player);
+  $('rotate-btn').textContent = `Rotate (R): ${horizontal ? 'Horizontal' : 'Vertical'}`;
+  $('start-btn').disabled = placingIndex < SHIP_TYPES.length;
+  if (placingIndex < SHIP_TYPES.length) {
+    const t = SHIP_TYPES[placingIndex];
+    setStatus(`Place your ${t.name} (${t.size} squares) — click a square on your board.`);
+  } else {
+    setStatus('All ships placed! Press “Start battle”.');
+  }
+}
+
+// grid children = 9 header labels, then each row = 1 label + 8 cells
+const cellChild = i => SIZE + 1 + Math.floor(i / SIZE) * (SIZE + 1) + 1 + (i % SIZE);
+
+function renderBattle(lastPlayerShot, lastEnemyShot) {
+  const over = phase === 'over';
+  renderBoard($('player-board'), player, true, lastEnemyShot);
+  renderBoard($('enemy-board'), enemy, over, lastPlayerShot, over ? null : squareWords);
+  renderFleetList($('player-fleet'), player);
+  renderFleetList($('enemy-fleet'), enemy);
+  $('enemy-board').classList.toggle('locked', busy || over);
+  $('stats').textContent =
+    `Translations: ${stats.correct} correct / ${stats.correct + stats.wrong} tried · ` +
+    `Enemy ships left: ${shipsLeft(enemy)} · Your ships left: ${shipsLeft(player)}`;
+}
+
+const setStatus = text => ($('status').textContent = text);
+
+function log(text, who) {
+  const li = document.createElement('li');
+  li.className = who;
+  li.textContent = text;
+  $('log').prepend(li);
+}
+
+// ---------- Vocabulary ----------
+function parseWords(text) {
+  return text.split('\n')
+    .map(line => line.split('='))
+    .filter(p => p.length >= 2 && p[0].trim() && p.slice(1).join('=').trim())
+    .map(([a, ...b]) => ({ a: a.trim(), b: b.join('=').trim() }));
+}
+
+function normalize(s) {
+  return s.toLowerCase()
+    .normalize('NFD').replace(/[̀-ͯ]/g, '')
+    .replace(/['’]/g, ' ')
+    .replace(/[¿?¡!.,;:"()]/g, '')
+    .replace(/\s+/g, ' ').trim()
+    .replace(/^(the|a|an|to|el|la|los|las|un|una|unos|unas|le|les|l|der|die|das|ein|eine) /, '');
+}
+
+const shuffle = arr => {
+  for (let k = arr.length - 1; k > 0; k--) {
+    const j = rand(k + 1);
+    [arr[k], arr[j]] = [arr[j], arr[k]];
+  }
+  return arr;
+};
+
+// Give every enemy square a word; the list repeats (reshuffled) if it has fewer than 64 pairs
+function assignSquareWords() {
+  const ab = $('direction').value === 'ab';
+  const out = [];
+  while (out.length < SIZE * SIZE) out.push(...shuffle([...words]));
+  return out.slice(0, SIZE * SIZE)
+    .map(w => ({ prompt: ab ? w.a : w.b, answer: ab ? w.b : w.a }));
+}
+
+function isCorrect(input, answer) {
+  const guess = normalize(input);
+  return guess !== '' && answer.split('/').map(normalize).includes(guess);
+}
+
+function loadWords() {
+  const shared = readSharedLink();
+  if (shared) {
+    $('words').value = shared.words;
+    $('direction').value = shared.dir;
+    $('setup').querySelector('details').open = true;
+    return;
+  }
+  let saved = null;
+  try { saved = localStorage.getItem(STORAGE_KEY); } catch (e) {}
+  $('words').value = saved || DEFAULT_WORDS;
+}
+
+// Turn an uploaded .txt/.csv/.tsv into "word = translation" lines
+function fileToWordLines(text) {
+  return text.replace(/^﻿/, '').split(/\r?\n/).map(line => {
+    if (line.includes('=')) return line.trim();
+    const sep = ['\t', ';', ','].find(s => line.includes(s));
+    if (!sep) return '';
+    const [a, b] = line.split(sep).map(s => s.trim().replace(/^"(.*)"$/, '$1'));
+    return a && b ? `${a} = ${b}` : '';
+  }).filter(Boolean).join('\n');
+}
+
+// ---------- Sharing (word list travels in the link) ----------
+const toBase64Url = str => btoa(String.fromCharCode(...new TextEncoder().encode(str)))
+  .replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+const fromBase64Url = b64 => new TextDecoder().decode(
+  Uint8Array.from(atob(b64.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0)));
+
+function readSharedLink() {
+  const params = new URLSearchParams(location.hash.slice(1));
+  if (!params.get('w')) return null;
+  try {
+    return { words: fromBase64Url(params.get('w')), dir: params.get('dir') === 'ba' ? 'ba' : 'ab' };
+  } catch (e) {
+    return null;
+  }
+}
+
+function shareLink() {
+  const params = new URLSearchParams({ w: toBase64Url($('words').value.trim()), dir: $('direction').value });
+  return location.href.split('#')[0] + '#' + params;
+}
+
+function saveWords() {
+  try { localStorage.setItem(STORAGE_KEY, $('words').value); } catch (e) {}
+}
+
+// ---------- Quiz ----------
+function openQuiz(target) {
+  pendingTarget = target;
+  currentWord = squareWords[target];
+  answered = false;
+  $('quiz-target').textContent = coord(target);
+  $('quiz-word').textContent = currentWord.prompt;
+  $('quiz-answer').value = '';
+  $('quiz-answer').disabled = false;
+  $('quiz-feedback').textContent = '';
+  $('quiz-feedback').className = '';
+  $('fire-btn').classList.remove('hidden');
+  $('continue-btn').classList.add('hidden');
+  $('quiz').showModal();
+  $('quiz-answer').focus();
+}
+
+$('quiz-form').addEventListener('submit', e => {
+  e.preventDefault();
+  if (answered) return;
+  const input = $('quiz-answer').value;
+  if (!input.trim()) return;
+  answered = true;
+
+  if (isCorrect(input, currentWord.answer)) {
+    stats.correct++;
+    $('quiz').close();
+    playerShot(pendingTarget);
+  } else {
+    stats.wrong++;
+    $('quiz-answer').disabled = true;
+    $('quiz-feedback').className = 'wrong';
+    $('quiz-feedback').textContent = `Not quite! “${currentWord.prompt}” = ${currentWord.answer}. Your cannon misfired.`;
+    $('fire-btn').classList.add('hidden');
+    $('continue-btn').classList.remove('hidden');
+    $('continue-btn').focus();
+  }
+});
+
+$('continue-btn').addEventListener('click', () => {
+  $('quiz').close();
+  log(`You: wrong translation for “${currentWord.prompt}” — no shot at ${coord(pendingTarget)}.`, 'you');
+  setStatus(`Misfire! The answer was “${currentWord.answer}”. Enemy is firing…`);
+  say('misfire', { word: currentWord.prompt, answer: currentWord.answer }, true);
+  startComputerTurn();
+});
+
+// Don't let Escape skip a hard word
+$('quiz').addEventListener('cancel', e => e.preventDefault());
+
+// ---------- Turns ----------
+function playerShot(i) {
+  const res = fire(enemy, i);
+  let msg = `✔ Correct! ${coord(i)} — ${res.hit ? 'HIT!' : 'miss.'}`;
+  if (res.sunk) msg = `✔ Correct! ${coord(i)} — HIT! You sank their ${res.ship.name}!`;
+  log(`You: “${currentWord.prompt}” = ${currentWord.answer} → ${coord(i)} ${res.hit ? (res.sunk ? 'HIT, sank ' + res.ship.name : 'HIT') : 'miss'}`, 'you');
+  setStatus(msg);
+  say(res.sunk ? 'sunk' : res.hit ? 'hit' : 'miss',
+    { sq: coord(i), word: currentWord.prompt, ship: res.ship?.name }, true);
+  if (shipsLeft(enemy) === 0) return endGame(true, i);
+  renderBattle(i);
+  startComputerTurn(i);
+}
+
+function startComputerTurn(lastPlayerShot) {
+  busy = true;
+  renderBattle(lastPlayerShot);
+  setTimeout(computerTurn, 1100);
+}
+
+function neighbors(i) {
+  const r = Math.floor(i / SIZE), c = i % SIZE, out = [];
+  if (r > 0) out.push(i - SIZE);
+  if (r < SIZE - 1) out.push(i + SIZE);
+  if (c > 0) out.push(i - 1);
+  if (c < SIZE - 1) out.push(i + 1);
+  return out;
+}
+
+function computerTurn() {
+  let i;
+  while (aiQueue.length) {
+    const t = aiQueue.shift();
+    if (!player.shots.has(t)) { i = t; break; }
+  }
+  if (i === undefined) {
+    const open = [...Array(SIZE * SIZE).keys()].filter(k => !player.shots.has(k));
+    i = open[rand(open.length)];
+  }
+  const res = fire(player, i);
+  if (res.hit && !res.sunk) aiQueue.push(...neighbors(i));
+  if (res.sunk) aiQueue = [];
+
+  const text = res.sunk ? `HIT — sank your ${res.ship.name}!` : res.hit ? 'HIT!' : 'miss.';
+  log(`Enemy fires at ${coord(i)}: ${text}`, 'cpu');
+  say(res.sunk ? 'enemySunk' : res.hit ? 'enemyHit' : 'enemyMiss', { sq: coord(i), ship: res.ship?.name });
+  busy = false;
+  if (shipsLeft(player) === 0) return endGame(false, undefined, i);
+  setStatus(`Enemy fired at ${coord(i)}: ${text} Your turn — click a square in enemy waters.`);
+  renderBattle(undefined, i);
+}
+
+function endGame(won, lastPlayerShot, lastEnemyShot) {
+  phase = 'over';
+  busy = false;
+  setStatus(won
+    ? `🎉 Victory! You sank the whole enemy fleet with ${stats.correct} correct translations!`
+    : '💥 Defeat! The enemy sank your fleet. Their ships are now revealed.');
+  log(won ? 'You won!' : 'You lost.', won ? 'you' : 'cpu');
+  say(won ? 'win' : 'lose');
+  $('again-btn').classList.remove('hidden');
+  renderBattle(lastPlayerShot, lastEnemyShot);
+}
+
+// ---------- Setup ----------
+function resetGame() {
+  player = newFleet();
+  enemy = newFleet();
+  phase = 'setup';
+  placingIndex = 0;
+  horizontal = true;
+  hoverIdx = null;
+  busy = false;
+  aiQueue = [];
+  stats = { correct: 0, wrong: 0 };
+  $('setup').classList.remove('hidden');
+  $('enemy-wrap').classList.add('hidden');
+  $('log-panel').classList.add('hidden');
+  $('again-btn').classList.add('hidden');
+  $('log').innerHTML = '';
+  $('stats').textContent = '';
+  $('player-board').classList.remove('locked');
+  say('setup', {}, true);
+  renderSetup();
+}
+
+function rotate() {
+  horizontal = !horizontal;
+  renderSetup();
+}
+
+$('player-board').addEventListener('click', e => {
+  const b = e.target.closest('.cell');
+  if (!b || phase !== 'setup' || placingIndex >= SHIP_TYPES.length) return;
+  const i = +b.dataset.idx;
+  const type = SHIP_TYPES[placingIndex];
+  const cells = shipCells(Math.floor(i / SIZE), i % SIZE, type.size, horizontal);
+  if (!canPlace(player, cells)) return;
+  addShip(player, type, cells);
+  placingIndex++;
+  renderSetup();
+});
+
+$('player-board').addEventListener('mouseover', e => {
+  const b = e.target.closest('.cell');
+  if (!b || phase !== 'setup') return;
+  hoverIdx = +b.dataset.idx;
+  renderSetup();
+});
+
+$('player-board').addEventListener('mouseleave', () => {
+  if (phase !== 'setup') return;
+  hoverIdx = null;
+  renderSetup();
+});
+
+$('player-board').addEventListener('contextmenu', e => {
+  if (phase !== 'setup') return;
+  e.preventDefault();
+  rotate();
+});
+
+document.addEventListener('keydown', e => {
+  if (phase === 'setup' && e.key.toLowerCase() === 'r' && e.target.tagName !== 'TEXTAREA') rotate();
+});
+
+$('rotate-btn').addEventListener('click', rotate);
+
+$('random-btn').addEventListener('click', () => {
+  placeRandomly(player);
+  placingIndex = SHIP_TYPES.length;
+  renderSetup();
+});
+
+$('clear-btn').addEventListener('click', () => {
+  player = newFleet();
+  placingIndex = 0;
+  renderSetup();
+});
+
+$('reset-words-btn').addEventListener('click', () => {
+  $('words').value = DEFAULT_WORDS;
+  saveWords();
+});
+
+$('words').addEventListener('input', saveWords);
+
+$('upload-btn').addEventListener('click', () => $('upload-input').click());
+
+$('upload-input').addEventListener('change', async e => {
+  const file = e.target.files[0];
+  e.target.value = '';
+  if (!file) return;
+  const lines = fileToWordLines(await file.text());
+  const count = parseWords(lines).length;
+  if (!count) {
+    setStatus(`Couldn't find any word pairs in “${file.name}”. Use “word = translation” or two columns.`);
+    return;
+  }
+  $('words').value = lines;
+  saveWords();
+  setStatus(`Loaded ${count} word pairs from “${file.name}”.`);
+});
+
+$('share-btn').addEventListener('click', async () => {
+  const url = shareLink();
+  const note = 'The link includes your current word list.';
+  if (navigator.share) {
+    try {
+      await navigator.share({ title: 'Vocabulary Battleship', text: 'Play Vocabulary Battleship with my word list!', url });
+      return;
+    } catch (e) {
+      if (e.name === 'AbortError') return;
+    }
+  }
+  try {
+    await navigator.clipboard.writeText(url);
+    setStatus(`🔗 Link copied! ${note}`);
+  } catch (e) {
+    prompt(`Copy this link. ${note}`, url);
+  }
+});
+
+$('start-btn').addEventListener('click', () => {
+  words = parseWords($('words').value);
+  if (words.length < 1) {
+    setStatus('Add at least one “word = translation” pair to the vocabulary list first.');
+    return;
+  }
+  squareWords = assignSquareWords();
+  saveWords();
+  placeRandomly(enemy);
+  phase = 'battle';
+  hoverIdx = null;
+  $('setup').classList.add('hidden');
+  $('enemy-wrap').classList.remove('hidden');
+  $('log-panel').classList.remove('hidden');
+  $('player-board').classList.add('locked');
+  setStatus('Battle stations! Pick a word in enemy waters, click it, and translate it to fire.');
+  say('start', {}, true);
+  renderBattle();
+});
+
+$('enemy-board').addEventListener('click', e => {
+  const b = e.target.closest('.cell');
+  if (!b || phase !== 'battle' || busy) return;
+  const i = +b.dataset.idx;
+  if (enemy.shots.has(i)) return;
+  openQuiz(i);
+});
+
+$('again-btn').addEventListener('click', resetGame);
+
+// ---------- Start ----------
+buildBoard($('player-board'));
+buildBoard($('enemy-board'));
+loadWords();
+resetGame();
+</script>
+</body>
+</html>
