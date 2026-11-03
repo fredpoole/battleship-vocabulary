@@ -114,6 +114,23 @@
   #quiz-answer:focus { border-color: var(--water); outline: none; }
   #quiz-feedback { margin: 0 0 12px; font-weight: 600; min-height: 1.2em; }
   #quiz-feedback.wrong { color: #c62828; }
+  #quiz-feedback.right { color: #1e7d46; }
+  .examples { list-style: none; padding: 0; margin: 0 0 14px; text-align: left; }
+  .examples li { background: #eef4fa; border-radius: 8px; padding: 8px 12px; margin-bottom: 6px; }
+  .examples .es { display: block; font-weight: 700; color: #0b1f33; }
+  .examples .en { display: block; color: #4a5a6a; font-style: italic; }
+
+  #report h2 { font-size: 1.4rem; margin-bottom: 12px; }
+  .report-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 10px; margin-bottom: 14px; }
+  .stat { background: #0b2238; border-radius: 10px; padding: 10px; text-align: center; }
+  .stat b { display: block; font-size: 1.7rem; color: var(--accent); }
+  .stat span { color: var(--muted); font-size: .85rem; }
+  .report-cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 16px; }
+  .report-cols h3 { margin: 0 0 6px; font-size: 1rem; }
+  .report-cols ul { margin: 0; padding-left: 18px; }
+  .report-cols li { margin: 3px 0; }
+  .grade { text-align: center; font-size: 1.1rem; font-weight: 600; margin: 0 0 14px; }
+
   dialog .btn { background: var(--water); color: #fff; }
   dialog .btn.primary { background: var(--accent); color: #1d1d1d; }
 
@@ -160,6 +177,10 @@
       articles like <em>the, el, la, un</em> are ignored when checking answers.
     </p>
     <p class="words-help">
+      Optional example sentences (shown after a correct answer) go after a <code>|</code>:
+      <code>el perro = dog | Tengo un perro. = I have a dog. | El perro es grande. = The dog is big.</code>
+    </p>
+    <p class="words-help">
       Students must:
       <select id="direction">
         <option value="ab">see the left word, type the right word</option>
@@ -174,8 +195,9 @@
     </div>
     <p class="words-help">
       Upload a <code>.txt</code> or <code>.csv</code> file with one pair per line, either
-      <code>word = translation</code> or two columns (<code>word,translation</code>). From Excel or
-      Google Sheets, use File → Download / Save As → CSV.
+      <code>word = translation</code> or two columns (<code>word,translation</code>). For example
+      sentences, add up to four more columns: sentence 1, its translation, sentence 2, its translation.
+      From Excel or Google Sheets, use File → Download / Save As → CSV.
     </p>
   </details>
 </section>
@@ -195,6 +217,8 @@
 
 <section id="dialogue" class="panel" style="margin-top:16px" aria-live="polite"></section>
 
+<section id="report" class="panel hidden"></section>
+
 <section id="log-panel" class="panel hidden">
   <div class="controls" style="margin-bottom:8px">
     <button class="btn primary hidden" id="again-btn">Play again</button>
@@ -210,7 +234,9 @@
     <strong id="quiz-word"></strong>
     <input id="quiz-answer" type="text" placeholder="Type your translation" autocapitalize="off" spellcheck="false">
     <p id="quiz-feedback"></p>
+    <ul id="quiz-examples" class="examples hidden"></ul>
     <button class="btn primary" id="fire-btn" type="submit">🔥 Fire!</button>
+    <button class="btn primary hidden" id="shoot-btn" type="button">🔥 Fire the cannon!</button>
     <button class="btn hidden" id="continue-btn" type="button">Continue</button>
   </form>
 </dialog>
@@ -225,42 +251,43 @@ const SHIP_TYPES = [
   { name: 'Destroyer', size: 2 },
 ];
 const STORAGE_KEY = 'vocabBattleshipWords';
-const DEFAULT_WORDS = `el perro = dog
-el gato = cat
-la casa = house / home
-el libro = book
-la mesa = table
-la silla = chair
-el agua = water
-la comida = food / meal
-el pan = bread
-la manzana = apple
-el coche = car
-la escuela = school
-el maestro = teacher
-el amigo = friend
-la familia = family
-el hermano = brother
-la hermana = sister
-el padre = father / dad
-la madre = mother / mom
-el día = day
-la noche = night
-el sol = sun
-la luna = moon
-rojo = red
-azul = blue
-verde = green
-grande = big / large
-pequeño = small / little
-feliz = happy
-triste = sad
-comer = to eat
-beber = to drink
-hablar = to speak / to talk
-correr = to run
-escribir = to write
-leer = to read`;
+// Format: word = translation | example sentence = translation | example sentence = translation
+const DEFAULT_WORDS = `el perro = dog | Tengo un perro. = I have a dog. | El perro es pequeño y blanco. = The dog is small and white.
+el gato = cat | El gato come pescado. = The cat eats fish. | Mi gato se llama Tito. = My cat's name is Tito.
+la casa = house / home | Vivo en una casa azul. = I live in a blue house. | Mi casa tiene tres cuartos. = My house has three rooms.
+el libro = book | Leo un libro. = I read a book. | El libro está en la mesa. = The book is on the table.
+la mesa = table | La mesa es de madera. = The table is made of wood. | Comemos en la mesa. = We eat at the table.
+la silla = chair | La silla es roja. = The chair is red. | Hay muchas sillas en la clase. = There are many chairs in the class.
+el agua = water | Bebo agua fría. = I drink cold water. | El agua está en el vaso. = The water is in the glass.
+la comida = food / meal | Me gusta la comida mexicana. = I like Mexican food. | La comida está muy rica. = The food is very tasty.
+el pan = bread | Como pan con queso. = I eat bread with cheese. | El pan está caliente. = The bread is hot.
+la manzana = apple | La manzana es roja. = The apple is red. | Como una manzana todos los días. = I eat an apple every day.
+el coche = car | Mi papá tiene un coche nuevo. = My dad has a new car. | El coche es muy rápido. = The car is very fast.
+la escuela = school | Voy a la escuela en autobús. = I go to school by bus. | Mi escuela es grande. = My school is big.
+el maestro = teacher | El maestro es simpático. = The teacher is nice. | Mi maestro habla español. = My teacher speaks Spanish.
+el amigo = friend | Mi amigo se llama Carlos. = My friend's name is Carlos. | Juego al fútbol con mi amigo. = I play soccer with my friend.
+la familia = family | Mi familia es grande. = My family is big. | Como con mi familia los domingos. = I eat with my family on Sundays.
+el hermano = brother | Tengo un hermano. = I have a brother. | Mi hermano tiene diez años. = My brother is ten years old.
+la hermana = sister | Mi hermana es alta. = My sister is tall. | Mi hermana canta muy bien. = My sister sings very well.
+el padre = father / dad | Mi padre trabaja mucho. = My father works a lot. | Mi padre cocina los sábados. = My dad cooks on Saturdays.
+la madre = mother / mom | Mi madre es doctora. = My mother is a doctor. | Hablo con mi madre por teléfono. = I talk with my mom on the phone.
+el día = day | Hoy es un buen día. = Today is a good day. | ¿Qué día es hoy? = What day is today?
+la noche = night | ¡Buenas noches, mamá! = Good night, Mom! | Veo la televisión por la noche. = I watch TV at night.
+el sol = sun | Hoy hace sol. = It is sunny today. | El sol es amarillo. = The sun is yellow.
+la luna = moon | La luna es muy bonita. = The moon is very pretty. | Veo la luna desde mi ventana. = I see the moon from my window.
+rojo = red | Me gusta el color rojo. = I like the color red. | Tengo un lápiz rojo. = I have a red pencil.
+azul = blue | El cielo es azul. = The sky is blue. | Mi camisa es azul. = My shirt is blue.
+verde = green | La hierba es verde. = The grass is green. | Mi color favorito es el verde. = My favorite color is green.
+grande = big / large | El elefante es grande. = The elephant is big. | Tengo una familia grande. = I have a big family.
+pequeño = small / little | Mi perro es pequeño. = My dog is small. | Vivo en un pueblo pequeño. = I live in a small town.
+feliz = happy | Estoy feliz hoy. = I am happy today. | Mi abuela es una persona feliz. = My grandmother is a happy person.
+triste = sad | Estoy triste. = I am sad. | El niño está triste porque llueve. = The boy is sad because it is raining.
+comer = to eat | Me gusta comer pizza. = I like to eat pizza. | ¿Qué quieres comer? = What do you want to eat?
+beber = to drink | Quiero beber agua. = I want to drink water. | Me gusta beber jugo de naranja. = I like to drink orange juice.
+hablar = to speak / to talk | Me gusta hablar con mis amigos. = I like to talk with my friends. | Puedo hablar un poco de español. = I can speak a little Spanish.
+correr = to run | Me gusta correr en el parque. = I like to run in the park. | Mi perro corre muy rápido. = My dog runs very fast.
+escribir = to write | Voy a escribir una carta. = I am going to write a letter. | Me gusta escribir cuentos. = I like to write stories.
+leer = to read | Me gusta leer por la noche. = I like to read at night. | Quiero leer este libro. = I want to read this book.`;
 
 // ---------- Dialogue (in Spanish, for extra reading practice) ----------
 const CREW = { name: 'Primera oficial Polly', avatar: '🦜', side: 'crew' };
@@ -480,11 +507,19 @@ function log(text, who) {
 }
 
 // ---------- Vocabulary ----------
+const splitPair = text => {
+  const k = text.indexOf('=');
+  return k < 0 ? null : [text.slice(0, k).trim(), text.slice(k + 1).trim()];
+};
+
+// Each line: word = translation | sentence = translation | sentence = translation
 function parseWords(text) {
-  return text.split('\n')
-    .map(line => line.split('='))
-    .filter(p => p.length >= 2 && p[0].trim() && p.slice(1).join('=').trim())
-    .map(([a, ...b]) => ({ a: a.trim(), b: b.join('=').trim() }));
+  return text.split('\n').map(line => {
+    const [pair, ...rest] = line.split('|').map(splitPair);
+    if (!pair || !pair[0] || !pair[1]) return null;
+    const examples = rest.filter(p => p && p[0] && p[1]).map(([es, en]) => ({ es, en }));
+    return { a: pair[0], b: pair[1], examples };
+  }).filter(Boolean);
 }
 
 function normalize(s) {
@@ -504,13 +539,18 @@ const shuffle = arr => {
   return arr;
 };
 
-// Give every enemy square a word; the list repeats (reshuffled) if it has fewer than 64 pairs
+// Give every enemy square a word; the list repeats (reshuffled) if it has fewer than 64 pairs.
+// Words without their own example sentences borrow the sample list's sentences when the word matches.
 function assignSquareWords() {
   const ab = $('direction').value === 'ab';
+  const sampleExamples = new Map(parseWords(DEFAULT_WORDS).map(w => [normalize(w.a), w.examples]));
   const out = [];
   while (out.length < SIZE * SIZE) out.push(...shuffle([...words]));
-  return out.slice(0, SIZE * SIZE)
-    .map(w => ({ prompt: ab ? w.a : w.b, answer: ab ? w.b : w.a }));
+  return out.slice(0, SIZE * SIZE).map(w => ({
+    prompt: ab ? w.a : w.b,
+    answer: ab ? w.b : w.a,
+    examples: (w.examples.length ? w.examples : sampleExamples.get(normalize(w.a)) || []).slice(0, 2),
+  }));
 }
 
 function isCorrect(input, answer) {
@@ -518,53 +558,93 @@ function isCorrect(input, answer) {
   return guess !== '' && answer.split('/').map(normalize).includes(guess);
 }
 
-function loadWords() {
-  const shared = readSharedLink();
+async function loadWords() {
+  const shared = await readSharedLink();
   if (shared) {
     $('words').value = shared.words;
     $('direction').value = shared.dir;
     $('setup').querySelector('details').open = true;
-    return;
+  } else {
+    let saved = null;
+    try { saved = localStorage.getItem(STORAGE_KEY); } catch (e) {}
+    $('words').value = saved || DEFAULT_WORDS;
   }
-  let saved = null;
-  try { saved = localStorage.getItem(STORAGE_KEY); } catch (e) {}
-  $('words').value = saved || DEFAULT_WORDS;
+  updateShareLink();
 }
 
-// Turn an uploaded .txt/.csv/.tsv into "word = translation" lines
+// Split one CSV/TSV line, keeping "quoted, fields" together
+function splitCsvLine(line, sep) {
+  const out = [];
+  let cur = '', quoted = false;
+  for (let k = 0; k < line.length; k++) {
+    const ch = line[k];
+    if (ch === '"') {
+      if (quoted && line[k + 1] === '"') { cur += '"'; k++; } else quoted = !quoted;
+    } else if (ch === sep && !quoted) {
+      out.push(cur.trim());
+      cur = '';
+    } else {
+      cur += ch;
+    }
+  }
+  out.push(cur.trim());
+  return out;
+}
+
+// Turn an uploaded .txt/.csv/.tsv into "word = translation | sentence = translation" lines
 function fileToWordLines(text) {
   return text.replace(/^﻿/, '').split(/\r?\n/).map(line => {
     if (line.includes('=')) return line.trim();
     const sep = ['\t', ';', ','].find(s => line.includes(s));
     if (!sep) return '';
-    const [a, b] = line.split(sep).map(s => s.trim().replace(/^"(.*)"$/, '$1'));
-    return a && b ? `${a} = ${b}` : '';
+    const [a, b, ...ex] = splitCsvLine(line, sep);
+    if (!a || !b || /^translation$/i.test(b)) return '';
+    const parts = [`${a} = ${b}`];
+    for (let k = 0; k + 1 < ex.length && parts.length < 3; k += 2) {
+      if (ex[k] && ex[k + 1]) parts.push(`${ex[k]} = ${ex[k + 1]}`);
+    }
+    return parts.join(' | ');
   }).filter(Boolean).join('\n');
 }
 
 // ---------- Sharing (word list travels in the link) ----------
-const toBase64Url = str => btoa(String.fromCharCode(...new TextEncoder().encode(str)))
-  .replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
-const fromBase64Url = b64 => new TextDecoder().decode(
-  Uint8Array.from(atob(b64.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0)));
+const bytesToB64 = bytes => {
+  let bin = '';
+  bytes.forEach(x => (bin += String.fromCharCode(x)));
+  return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+};
+const b64ToBytes = b64 => Uint8Array.from(atob(b64.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0));
+const pipeBytes = async (bytes, transform) =>
+  new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(transform)).arrayBuffer());
 
-function readSharedLink() {
+// Lists are compressed into the link (z=) when the browser can, otherwise stored plain (w=)
+async function readSharedLink() {
   const params = new URLSearchParams(location.hash.slice(1));
-  if (!params.get('w')) return null;
+  const dir = params.get('dir') === 'ba' ? 'ba' : 'ab';
   try {
-    return { words: fromBase64Url(params.get('w')), dir: params.get('dir') === 'ba' ? 'ba' : 'ab' };
-  } catch (e) {
-    return null;
-  }
+    if (params.get('z')) {
+      const bytes = await pipeBytes(b64ToBytes(params.get('z')), new DecompressionStream('deflate-raw'));
+      return { words: new TextDecoder().decode(bytes), dir };
+    }
+    if (params.get('w')) return { words: new TextDecoder().decode(b64ToBytes(params.get('w'))), dir };
+  } catch (e) {}
+  return null;
 }
 
-function shareLink() {
-  const params = new URLSearchParams({ w: toBase64Url($('words').value.trim()), dir: $('direction').value });
-  return location.href.split('#')[0] + '#' + params;
+// Built ahead of time so the Share button can open the share sheet right away
+let shareUrl = '';
+async function updateShareLink() {
+  const bytes = new TextEncoder().encode($('words').value.trim());
+  const params = new URLSearchParams();
+  if ('CompressionStream' in window) params.set('z', bytesToB64(await pipeBytes(bytes, new CompressionStream('deflate-raw'))));
+  else params.set('w', bytesToB64(bytes));
+  params.set('dir', $('direction').value);
+  shareUrl = location.href.split('#')[0] + '#' + params;
 }
 
 function saveWords() {
   try { localStorage.setItem(STORAGE_KEY, $('words').value); } catch (e) {}
+  updateShareLink();
 }
 
 // ---------- Quiz ----------
@@ -578,10 +658,39 @@ function openQuiz(target) {
   $('quiz-answer').disabled = false;
   $('quiz-feedback').textContent = '';
   $('quiz-feedback').className = '';
+  $('quiz-examples').classList.add('hidden');
   $('fire-btn').classList.remove('hidden');
+  $('shoot-btn').classList.add('hidden');
   $('continue-btn').classList.add('hidden');
   $('quiz').showModal();
   $('quiz-answer').focus();
+}
+
+function recordAnswer(correct) {
+  const { prompt, answer } = currentWord;
+  if (correct) {
+    stats.correct++;
+    stats.streak++;
+    stats.bestStreak = Math.max(stats.bestStreak, stats.streak);
+    stats.learned.set(prompt, answer);
+  } else {
+    stats.wrong++;
+    stats.streak = 0;
+    stats.missed.set(prompt, answer);
+  }
+}
+
+function showExamples() {
+  const list = $('quiz-examples');
+  list.innerHTML = '';
+  for (const ex of currentWord.examples) {
+    const li = document.createElement('li');
+    li.innerHTML = '<span class="es"></span><span class="en"></span>';
+    li.querySelector('.es').textContent = ex.es;
+    li.querySelector('.en').textContent = ex.en;
+    list.appendChild(li);
+  }
+  list.classList.remove('hidden');
 }
 
 $('quiz-form').addEventListener('submit', e => {
@@ -592,11 +701,22 @@ $('quiz-form').addEventListener('submit', e => {
   answered = true;
 
   if (isCorrect(input, currentWord.answer)) {
-    stats.correct++;
-    $('quiz').close();
-    playerShot(pendingTarget);
+    recordAnswer(true);
+    if (!currentWord.examples.length) {
+      $('quiz').close();
+      playerShot(pendingTarget);
+      return;
+    }
+    // Show how the word is used before the shot lands
+    $('quiz-answer').disabled = true;
+    $('quiz-feedback').className = 'right';
+    $('quiz-feedback').textContent = `✔ ¡Correcto! “${currentWord.prompt}” = ${currentWord.answer}`;
+    showExamples();
+    $('fire-btn').classList.add('hidden');
+    $('shoot-btn').classList.remove('hidden');
+    $('shoot-btn').focus();
   } else {
-    stats.wrong++;
+    recordAnswer(false);
     $('quiz-answer').disabled = true;
     $('quiz-feedback').className = 'wrong';
     $('quiz-feedback').textContent = `Not quite! “${currentWord.prompt}” = ${currentWord.answer}. Your cannon misfired.`;
@@ -604,6 +724,11 @@ $('quiz-form').addEventListener('submit', e => {
     $('continue-btn').classList.remove('hidden');
     $('continue-btn').focus();
   }
+});
+
+$('shoot-btn').addEventListener('click', () => {
+  $('quiz').close();
+  playerShot(pendingTarget);
 });
 
 $('continue-btn').addEventListener('click', () => {
@@ -679,6 +804,38 @@ function endGame(won, lastPlayerShot, lastEnemyShot) {
   say(won ? 'win' : 'lose');
   $('again-btn').classList.remove('hidden');
   renderBattle(lastPlayerShot, lastEnemyShot);
+  showReport(won);
+}
+
+const esc = text => text.replace(/[&<>"]/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch]));
+
+function showReport(won) {
+  const tried = stats.correct + stats.wrong;
+  const pct = tried ? Math.round((100 * stats.correct) / tried) : 0;
+  const grade =
+    pct >= 90 ? '🌟 ¡Excelente! Outstanding translating!' :
+    pct >= 75 ? '👏 ¡Muy bien! Great work!' :
+    pct >= 50 ? '🙂 ¡Bien! Good effort. Review the words below.' :
+    '📚 ¡Sigue practicando! Keep practicing the words below.';
+  const items = map => [...map].map(([p, a]) => `<li><b>${esc(p)}</b> = ${esc(a)}</li>`).join('');
+  const stat = (value, label) => `<div class="stat"><b>${value}</b><span>${label}</span></div>`;
+
+  $('report').innerHTML = `
+    <h2>📊 Translation report: ${won ? 'Victory' : 'Defeat'}</h2>
+    <p class="grade">${grade}</p>
+    <div class="report-grid">
+      ${stat(`${pct}%`, 'accuracy')}
+      ${stat(stats.correct, 'correct translations')}
+      ${stat(stats.wrong, 'misfires')}
+      ${stat(stats.bestStreak, 'best streak in a row')}
+      ${stat(stats.learned.size, 'different words translated')}
+    </div>
+    <div class="report-cols">
+      <div><h3>✔ Words you translated</h3><ul>${items(stats.learned) || '<li>None this time.</li>'}</ul></div>
+      <div><h3>📚 Words to review</h3><ul>${items(stats.missed) || '<li>None. Perfect game!</li>'}</ul></div>
+    </div>`;
+  $('report').classList.remove('hidden');
+  $('report').scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
 
 // ---------- Setup ----------
@@ -691,8 +848,9 @@ function resetGame() {
   hoverIdx = null;
   busy = false;
   aiQueue = [];
-  stats = { correct: 0, wrong: 0 };
+  stats = { correct: 0, wrong: 0, streak: 0, bestStreak: 0, learned: new Map(), missed: new Map() };
   $('setup').classList.remove('hidden');
+  $('report').classList.add('hidden');
   $('enemy-wrap').classList.add('hidden');
   $('log-panel').classList.add('hidden');
   $('again-btn').classList.add('hidden');
@@ -763,6 +921,7 @@ $('reset-words-btn').addEventListener('click', () => {
 });
 
 $('words').addEventListener('input', saveWords);
+$('direction').addEventListener('change', updateShareLink);
 
 $('upload-btn').addEventListener('click', () => $('upload-input').click());
 
@@ -782,7 +941,8 @@ $('upload-input').addEventListener('change', async e => {
 });
 
 $('share-btn').addEventListener('click', async () => {
-  const url = shareLink();
+  if (!shareUrl) await updateShareLink();
+  const url = shareUrl;
   const note = 'The link includes your current word list.';
   if (navigator.share) {
     try {
