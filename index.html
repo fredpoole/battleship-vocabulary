@@ -119,6 +119,8 @@
   .examples li { background: #eef4fa; border-radius: 8px; padding: 8px 12px; margin-bottom: 6px; }
   .examples .es { display: block; font-weight: 700; color: #0b1f33; }
   .examples .en { display: block; color: #4a5a6a; font-style: italic; }
+  .examples .rom { display: block; color: #1d5c8c; font-size: .9rem; }
+  .examples .rom:empty { display: none; }
 
   #report h2 { font-size: 1.4rem; margin-bottom: 12px; }
   .report-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 10px; margin-bottom: 14px; }
@@ -145,6 +147,13 @@
   .speaker { font-size: .78rem; font-weight: 700; color: #4a6680; margin-bottom: 2px; }
   .line.foe .speaker { color: #9a3b1f; text-align: right; }
   .bubble p { margin: 0; }
+  .bubble .gloss { margin-top: 4px; font-size: .88rem; font-style: italic; color: #4a5a6a; }
+  .gloss-btn {
+    margin-top: 4px; font: inherit; font-size: .72rem; font-weight: 700; border: 0; border-radius: 6px;
+    padding: 2px 8px; cursor: pointer; background: rgba(0, 0, 0, .08); color: inherit;
+  }
+  .lang-pick { font-weight: 600; display: flex; align-items: center; gap: 8px; }
+  .lang-pick select { font-size: 1rem; }
   @keyframes pop { from { transform: scale(.9); opacity: 0; } to { transform: none; opacity: 1; } }
 
   .hidden { display: none !important; }
@@ -163,6 +172,11 @@
 
 <!-- Setup panel: place ships + edit vocabulary -->
 <section id="setup" class="panel">
+  <div class="controls" style="margin-bottom:10px">
+    <label class="lang-pick">Language:
+      <select id="language"></select>
+    </label>
+  </div>
   <div class="controls">
     <button class="btn" id="rotate-btn">Rotate (R): Horizontal</button>
     <button class="btn" id="random-btn">Place randomly</button>
@@ -174,7 +188,9 @@
     <p class="words-help">
       One pair per line: <code>word = translation</code>. Separate accepted answers with
       <code>/</code> (e.g. <code>la casa = house / home</code>). Capital letters, accents and
-      articles like <em>the, el, la, un</em> are ignored when checking answers.
+      articles like <em>the, el, la, le, der, un</em> are ignored when checking answers.
+      For Chinese, Japanese, Korean, and Arabic, put the pronunciation in parentheses, like
+      <code>猫 (māo) = cat</code>. Students can then type either the characters or the pronunciation.
     </p>
     <p class="words-help">
       Optional example sentences (shown after a correct answer) go after a <code>|</code>:
@@ -231,7 +247,7 @@
   <form id="quiz-form" autocomplete="off">
     <p class="quiz-target">Target: <strong id="quiz-target"></strong></p>
     <p class="quiz-prompt">Translate to fire:</p>
-    <strong id="quiz-word"></strong>
+    <strong id="quiz-word" dir="auto"></strong>
     <input id="quiz-answer" type="text" placeholder="Type your translation" autocapitalize="off" spellcheck="false">
     <p id="quiz-feedback"></p>
     <ul id="quiz-examples" class="examples hidden"></ul>
@@ -241,6 +257,7 @@
   </form>
 </dialog>
 
+<script src="languages.js"></script>
 <script>
 const SIZE = 8;
 const LETTERS = 'ABCDEFGH';
@@ -251,112 +268,33 @@ const SHIP_TYPES = [
   { name: 'Destroyer', size: 2 },
 ];
 const STORAGE_KEY = 'vocabBattleshipWords';
-// Format: word = translation | example sentence = translation | example sentence = translation
-const DEFAULT_WORDS = `el perro = dog | Tengo un perro. = I have a dog. | El perro es pequeño y blanco. = The dog is small and white.
-el gato = cat | El gato come pescado. = The cat eats fish. | Mi gato se llama Tito. = My cat's name is Tito.
-la casa = house / home | Vivo en una casa azul. = I live in a blue house. | Mi casa tiene tres cuartos. = My house has three rooms.
-el libro = book | Leo un libro. = I read a book. | El libro está en la mesa. = The book is on the table.
-la mesa = table | La mesa es de madera. = The table is made of wood. | Comemos en la mesa. = We eat at the table.
-la silla = chair | La silla es roja. = The chair is red. | Hay muchas sillas en la clase. = There are many chairs in the class.
-el agua = water | Bebo agua fría. = I drink cold water. | El agua está en el vaso. = The water is in the glass.
-la comida = food / meal | Me gusta la comida mexicana. = I like Mexican food. | La comida está muy rica. = The food is very tasty.
-el pan = bread | Como pan con queso. = I eat bread with cheese. | El pan está caliente. = The bread is hot.
-la manzana = apple | La manzana es roja. = The apple is red. | Como una manzana todos los días. = I eat an apple every day.
-el coche = car | Mi papá tiene un coche nuevo. = My dad has a new car. | El coche es muy rápido. = The car is very fast.
-la escuela = school | Voy a la escuela en autobús. = I go to school by bus. | Mi escuela es grande. = My school is big.
-el maestro = teacher | El maestro es simpático. = The teacher is nice. | Mi maestro habla español. = My teacher speaks Spanish.
-el amigo = friend | Mi amigo se llama Carlos. = My friend's name is Carlos. | Juego al fútbol con mi amigo. = I play soccer with my friend.
-la familia = family | Mi familia es grande. = My family is big. | Como con mi familia los domingos. = I eat with my family on Sundays.
-el hermano = brother | Tengo un hermano. = I have a brother. | Mi hermano tiene diez años. = My brother is ten years old.
-la hermana = sister | Mi hermana es alta. = My sister is tall. | Mi hermana canta muy bien. = My sister sings very well.
-el padre = father / dad | Mi padre trabaja mucho. = My father works a lot. | Mi padre cocina los sábados. = My dad cooks on Saturdays.
-la madre = mother / mom | Mi madre es doctora. = My mother is a doctor. | Hablo con mi madre por teléfono. = I talk with my mom on the phone.
-el día = day | Hoy es un buen día. = Today is a good day. | ¿Qué día es hoy? = What day is today?
-la noche = night | ¡Buenas noches, mamá! = Good night, Mom! | Veo la televisión por la noche. = I watch TV at night.
-el sol = sun | Hoy hace sol. = It is sunny today. | El sol es amarillo. = The sun is yellow.
-la luna = moon | La luna es muy bonita. = The moon is very pretty. | Veo la luna desde mi ventana. = I see the moon from my window.
-rojo = red | Me gusta el color rojo. = I like the color red. | Tengo un lápiz rojo. = I have a red pencil.
-azul = blue | El cielo es azul. = The sky is blue. | Mi camisa es azul. = My shirt is blue.
-verde = green | La hierba es verde. = The grass is green. | Mi color favorito es el verde. = My favorite color is green.
-grande = big / large | El elefante es grande. = The elephant is big. | Tengo una familia grande. = I have a big family.
-pequeño = small / little | Mi perro es pequeño. = My dog is small. | Vivo en un pueblo pequeño. = I live in a small town.
-feliz = happy | Estoy feliz hoy. = I am happy today. | Mi abuela es una persona feliz. = My grandmother is a happy person.
-triste = sad | Estoy triste. = I am sad. | El niño está triste porque llueve. = The boy is sad because it is raining.
-comer = to eat | Me gusta comer pizza. = I like to eat pizza. | ¿Qué quieres comer? = What do you want to eat?
-beber = to drink | Quiero beber agua. = I want to drink water. | Me gusta beber jugo de naranja. = I like to drink orange juice.
-hablar = to speak / to talk | Me gusta hablar con mis amigos. = I like to talk with my friends. | Puedo hablar un poco de español. = I can speak a little Spanish.
-correr = to run | Me gusta correr en el parque. = I like to run in the park. | Mi perro corre muy rápido. = My dog runs very fast.
-escribir = to write | Voy a escribir una carta. = I am going to write a letter. | Me gusta escribir cuentos. = I like to write stories.
-leer = to read | Me gusta leer por la noche. = I like to read at night. | Quiero leer este libro. = I want to read this book.`;
+const LANG_KEY = 'vocabBattleshipLang';
+// Sample word lists, dialogue, and ship names for each language live in languages.js
+let lang = 'es';
+const pack = () => LANGUAGES[lang];
 
-// ---------- Dialogue (in Spanish, for extra reading practice) ----------
-const CREW = { name: 'Primera oficial Polly', avatar: '🦜', side: 'crew' };
-const FOE = { name: 'Almirante Percebe', avatar: '🏴‍☠️', side: 'foe' };
-const SHIP_ES = { Carrier: 'portaaviones', Battleship: 'acorazado', Submarine: 'submarino', Destroyer: 'destructor' };
-const LINES = {
-  setup: [
-    [CREW, '¡Hola, capitán! Esconde bien nuestros barcos. El almirante Percebe está por ahí… y hace trampas en las cartas.'],
-    [CREW, '¡Coloca la flota, capitán! Yo limpio los cañones. Y mis plumas.'],
-  ],
-  start: [
-    [FOE, '¡Ja, ja! Cada casilla de mi mar esconde una palabra. ¡Nunca vas a encontrar mis barcos!'],
-    [CREW, '¡Elige una palabra y tradúcela bien para disparar! Si te equivocas… el cañón no funciona.'],
-  ],
-  hit: [
-    [CREW, '¡BUM! ¡Tocado en {sq}! ¡Tu vocabulario es más afilado que una espada!'],
-    [FOE, '¡ARRR! ¡Mi barco! ¿Quién te enseñó a traducir así?'],
-    [CREW, '¡Justo en el blanco en {sq}! «{word}» nunca fue tan explosivo.'],
-    [FOE, '¡Ay, ay, AY! ¡Esa era mi tabla favorita!'],
-    [CREW, '¡Cruac! ¡TOCADO! ¡Polly quiere una galleta Y una victoria!'],
-  ],
-  miss: [
-    [CREW, '¡Agua! Traducción perfecta, pero en {sq} solo hay peces. 🐟'],
-    [FOE, '¡Ja, ja! ¡Solo le diste a las algas!'],
-    [CREW, 'Buena palabra, agua equivocada. Los cangrejos de {sq} te mandan saludos. 🦀'],
-    [FOE, '¡Fallaste por una milla, marinero de agua dulce!'],
-    [CREW, '¡Agua! Pero la traducción fue preciosa. El océano estaba… en medio.'],
-  ],
-  sunk: [
-    [CREW, '¡HUNDIMOS SU {ship}! ¡Arriba las banderas! ¡A bailar!'],
-    [FOE, '¡NOOO! ¡Mi querido {ship}! ¡Tenía mis meriendas en ese barco!'],
-    [FOE, '¿Mi {ship}… hundido por el VOCABULARIO? ¡Qué vergüenza!'],
-  ],
-  misfire: [
-    [CREW, '¡El cañón se atascó! «{word}» significa «{answer}». ¡Recuérdalo, capitán!'],
-    [FOE, '¡Ja! ¡Tu cañón está lleno de vocabulario mojado! (Es «{answer}», por cierto).'],
-    [CREW, '¡Caramba, no funcionó! «{word}» = «{answer}». Esa casilla nos sigue esperando.'],
-    [CREW, 'Cruac… palabra incorrecta, no hay bum. «{word}» es «{answer}». ¡Escríbelo en la mano!'],
-  ],
-  enemyHit: [
-    [FOE, '¡Ja, ja! ¡Te di en {sq}!'],
-    [CREW, '¡Entra agua por {sq}! ¡Saquen el agua, rápido, RÁPIDO!'],
-    [FOE, '¡Justo en {sq}! Mi puntería es tan buena como mi bigote.'],
-  ],
-  enemyMiss: [
-    [FOE, '¡Rayos! Fallé en {sq}… tenía el parche en el ojo equivocado.'],
-    [CREW, '¡Ja! Le dieron al agua en {sq}. ¡Solo burbujas!'],
-    [FOE, '¿Quién movió el océano? ¡Yo apuntaba a {sq}!'],
-  ],
-  enemySunk: [
-    [FOE, '¡Adiós a tu {ship}! ¡JUA, JUA, JUA!'],
-    [CREW, 'Nuestro {ship}… era un buen barco. Buen viaje, viejo amigo. 😢'],
-  ],
-  win: [[CREW, '¡VICTORIA! ¡El mar es nuestro, capitán! ¡El vocabulario nos salvó! 🎉']],
-  lose: [[FOE, '¡El mar es del almirante Percebe! ¡Estudia tus palabras y vuelve, marinero de agua dulce! 🏴‍☠️']],
-};
+// ---------- Dialogue (in the target language, with an English button for beginners) ----------
+const AVATARS = { crew: '🦜', foe: '🏴‍☠️' };
 
 function say(key, vars = {}, clear = false) {
-  const options = LINES[key];
-  const [who, template] = options[Math.floor(Math.random() * options.length)];
-  const text = template.replace(/\{(\w+)\}/g, (_, k) => (k === 'ship' ? SHIP_ES[vars.ship] : vars[k]) ?? '');
+  const k = Math.floor(Math.random() * pack().lines[key].length);
+  const side = DIALOGUE_SPEAKERS[key][k];
+  const fill = (template, ships) =>
+    template.replace(/\{(\w+)\}/g, (_, name) => (name === 'ship' ? ships[vars.ship] : vars[name]) ?? '');
   const box = document.getElementById('dialogue');
   if (clear) box.innerHTML = '';
   const line = document.createElement('div');
-  line.className = `line ${who.side}`;
-  line.innerHTML = `<div class="avatar"></div><div class="bubble"><div class="speaker"></div><p></p></div>`;
-  line.querySelector('.avatar').textContent = who.avatar;
-  line.querySelector('.speaker').textContent = who.name;
-  line.querySelector('p').textContent = text;
+  line.className = `line ${side}`;
+  line.innerHTML = `<div class="avatar"></div><div class="bubble"><div class="speaker"></div>
+    <p dir="auto"></p><p class="gloss hidden"></p><button type="button" class="gloss-btn">English</button></div>`;
+  line.querySelector('.avatar').textContent = AVATARS[side];
+  line.querySelector('.speaker').textContent = pack()[side];
+  line.querySelector('p').textContent = fill(pack().lines[key][k], pack().ships);
+  line.querySelector('.gloss').textContent = fill(DIALOGUE_EN[key][k], SHIPS_EN);
+  line.querySelector('.gloss-btn').addEventListener('click', e => {
+    const hidden = line.querySelector('.gloss').classList.toggle('hidden');
+    e.target.textContent = hidden ? 'English' : 'Hide English';
+  });
   box.appendChild(line);
 }
 
@@ -431,6 +369,7 @@ function buildBoard(el) {
     for (let c = 0; c < SIZE; c++) {
       const b = document.createElement('button');
       b.className = 'cell';
+      b.dir = 'auto';
       b.dataset.idx = r * SIZE + c;
       b.setAttribute('aria-label', coord(r * SIZE + c));
       el.appendChild(b);
@@ -524,11 +463,13 @@ function parseWords(text) {
 
 function normalize(s) {
   return s.toLowerCase()
-    .normalize('NFD').replace(/[̀-ͯ]/g, '')
-    .replace(/['’]/g, ' ')
-    .replace(/[¿?¡!.,;:"()]/g, '')
+    .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+    .replace(/[\u064b-\u065f\u0670\u0640ʿʾ]/g, '')
+    .replace(/ß/g, 'ss')
+    .replace(/['’-]/g, ' ')
+    .replace(/[¿?¡!.,;:"()。、！？「」]/g, '')
     .replace(/\s+/g, ' ').trim()
-    .replace(/^(the|a|an|to|el|la|los|las|un|una|unos|unas|le|les|l|der|die|das|ein|eine) /, '');
+    .replace(/^(the|a|an|to|el|la|los|las|un|una|unos|unas|le|les|l|des|der|die|das|den|dem|ein|eine|al) /, '');
 }
 
 const shuffle = arr => {
@@ -543,7 +484,9 @@ const shuffle = arr => {
 // Words without their own example sentences borrow the sample list's sentences when the word matches.
 function assignSquareWords() {
   const ab = $('direction').value === 'ab';
-  const sampleExamples = new Map(parseWords(DEFAULT_WORDS).map(w => [normalize(w.a), w.examples]));
+  const sampleExamples = new Map(Object.values(LANGUAGES)
+    .flatMap(p => parseWords(p.words))
+    .flatMap(w => acceptedAnswers(w.a).map(key => [key, w.examples])));
   const out = [];
   while (out.length < SIZE * SIZE) out.push(...shuffle([...words]));
   return out.slice(0, SIZE * SIZE).map(w => ({
@@ -553,24 +496,45 @@ function assignSquareWords() {
   }));
 }
 
+// "猫 (māo)" accepts 猫, māo/mao, or the whole thing
+function acceptedAnswers(answer) {
+  return answer.split('/').flatMap(alt => {
+    const inParens = alt.match(/\(([^)]*)\)/);
+    return inParens ? [alt, alt.replace(/\([^)]*\)/, ''), inParens[1]] : [alt];
+  }).map(normalize).filter(Boolean);
+}
+
 function isCorrect(input, answer) {
   const guess = normalize(input);
-  return guess !== '' && answer.split('/').map(normalize).includes(guess);
+  return guess !== '' && acceptedAnswers(answer).includes(guess);
 }
 
 async function loadWords() {
   const shared = await readSharedLink();
   if (shared) {
+    setLanguage(shared.lang);
     $('words').value = shared.words;
     $('direction').value = shared.dir;
     $('setup').querySelector('details').open = true;
   } else {
-    let saved = null;
-    try { saved = localStorage.getItem(STORAGE_KEY); } catch (e) {}
-    $('words').value = saved || DEFAULT_WORDS;
+    let saved = null, savedLang = null;
+    try {
+      saved = localStorage.getItem(STORAGE_KEY);
+      savedLang = localStorage.getItem(LANG_KEY);
+    } catch (e) {}
+    setLanguage(savedLang);
+    $('words').value = saved || pack().words;
   }
+  if (phase === 'setup') say('setup', {}, true);
   updateShareLink();
 }
+
+function setLanguage(code) {
+  lang = LANGUAGES[code] ? code : 'es';
+  $('language').value = lang;
+}
+
+const isSampleList = text => Object.values(LANGUAGES).some(p => p.words.trim() === text.trim());
 
 // Split one CSV/TSV line, keeping "quoted, fields" together
 function splitCsvLine(line, sep) {
@@ -621,12 +585,13 @@ const pipeBytes = async (bytes, transform) =>
 async function readSharedLink() {
   const params = new URLSearchParams(location.hash.slice(1));
   const dir = params.get('dir') === 'ba' ? 'ba' : 'ab';
+  const lang = params.get('lang');
   try {
     if (params.get('z')) {
       const bytes = await pipeBytes(b64ToBytes(params.get('z')), new DecompressionStream('deflate-raw'));
-      return { words: new TextDecoder().decode(bytes), dir };
+      return { words: new TextDecoder().decode(bytes), dir, lang };
     }
-    if (params.get('w')) return { words: new TextDecoder().decode(b64ToBytes(params.get('w'))), dir };
+    if (params.get('w')) return { words: new TextDecoder().decode(b64ToBytes(params.get('w'))), dir, lang };
   } catch (e) {}
   return null;
 }
@@ -639,11 +604,15 @@ async function updateShareLink() {
   if ('CompressionStream' in window) params.set('z', bytesToB64(await pipeBytes(bytes, new CompressionStream('deflate-raw'))));
   else params.set('w', bytesToB64(bytes));
   params.set('dir', $('direction').value);
+  params.set('lang', lang);
   shareUrl = location.href.split('#')[0] + '#' + params;
 }
 
 function saveWords() {
-  try { localStorage.setItem(STORAGE_KEY, $('words').value); } catch (e) {}
+  try {
+    localStorage.setItem(STORAGE_KEY, $('words').value);
+    localStorage.setItem(LANG_KEY, lang);
+  } catch (e) {}
   updateShareLink();
 }
 
@@ -685,8 +654,11 @@ function showExamples() {
   list.innerHTML = '';
   for (const ex of currentWord.examples) {
     const li = document.createElement('li');
-    li.innerHTML = '<span class="es"></span><span class="en"></span>';
-    li.querySelector('.es').textContent = ex.es;
+    li.innerHTML = '<span class="es" dir="auto"></span><span class="rom" dir="ltr"></span><span class="en"></span>';
+    // "我有一只狗。 (Wǒ yǒu yì zhī gǒu.)" shows the pronunciation on its own line
+    const [, script, rom] = ex.es.match(/^(.*?)\s*\(([^()]*)\)\s*$/) || [, ex.es, ''];
+    li.querySelector('.es').textContent = script;
+    li.querySelector('.rom').textContent = rom;
     li.querySelector('.en').textContent = ex.en;
     list.appendChild(li);
   }
@@ -710,7 +682,7 @@ $('quiz-form').addEventListener('submit', e => {
     // Show how the word is used before the shot lands
     $('quiz-answer').disabled = true;
     $('quiz-feedback').className = 'right';
-    $('quiz-feedback').textContent = `✔ ¡Correcto! “${currentWord.prompt}” = ${currentWord.answer}`;
+    $('quiz-feedback').textContent = `✔ ${pack().correct} “${currentWord.prompt}” = ${currentWord.answer}`;
     showExamples();
     $('fire-btn').classList.add('hidden');
     $('shoot-btn').classList.remove('hidden');
@@ -813,10 +785,10 @@ function showReport(won) {
   const tried = stats.correct + stats.wrong;
   const pct = tried ? Math.round((100 * stats.correct) / tried) : 0;
   const grade =
-    pct >= 90 ? '🌟 ¡Excelente! Outstanding translating!' :
-    pct >= 75 ? '👏 ¡Muy bien! Great work!' :
-    pct >= 50 ? '🙂 ¡Bien! Good effort. Review the words below.' :
-    '📚 ¡Sigue practicando! Keep practicing the words below.';
+    pct >= 90 ? `🌟 ${pack().grades[0]} Outstanding translating!` :
+    pct >= 75 ? `👏 ${pack().grades[1]} Great work!` :
+    pct >= 50 ? `🙂 ${pack().grades[2]} Good effort. Review the words below.` :
+    `📚 ${pack().grades[3]} Keep practicing the words below.`;
   const items = map => [...map].map(([p, a]) => `<li><b>${esc(p)}</b> = ${esc(a)}</li>`).join('');
   const stat = (value, label) => `<div class="stat"><b>${value}</b><span>${label}</span></div>`;
 
@@ -916,11 +888,22 @@ $('clear-btn').addEventListener('click', () => {
 });
 
 $('reset-words-btn').addEventListener('click', () => {
-  $('words').value = DEFAULT_WORDS;
+  $('words').value = pack().words;
   saveWords();
 });
 
 $('words').addEventListener('input', saveWords);
+
+$('language').innerHTML = Object.entries(LANGUAGES)
+  .map(([code, p]) => `<option value="${code}">${p.name}</option>`).join('');
+
+$('language').addEventListener('change', () => {
+  const custom = !isSampleList($('words').value) && $('words').value.trim();
+  setLanguage($('language').value);
+  if (!custom || confirm(`Replace your word list with the sample ${pack().name} list?`)) $('words').value = pack().words;
+  saveWords();
+  say('setup', {}, true);
+});
 $('direction').addEventListener('change', updateShareLink);
 
 $('upload-btn').addEventListener('click', () => $('upload-input').click());
